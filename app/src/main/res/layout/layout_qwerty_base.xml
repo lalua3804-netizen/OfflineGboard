@@ -80,7 +80,7 @@
             android:id="@+id/keySymbols"
             style="@style/ActionKeyStyle"
             android:layout_weight="1.3"
-            android:text="?123" />
+            android:text="\u003F123" />
         <Button
             android:id="@+id/keyLangSwitch"
             style="@style/ActionKeyStyle"
