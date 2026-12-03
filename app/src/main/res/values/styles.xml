@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="KeyStyle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_margin">2dp</item>
+        <item name="android:backgroundTint">#383E3B</item>
+        <item name="android:textColor">#F1F5F3</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:padding">0dp</item>
+    </style>
+
+    <style name="ActionKeyStyle" parent="KeyStyle">
+        <item name="android:backgroundTint">#2A3A32</item>
+        <item name="android:textColor">#DCE7E1</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+</resources>
