@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:weightSum="4">
+
+    <!-- Row 1: Q - P -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <Button style="@style/KeyStyle" android:text="q" />
+        <Button style="@style/KeyStyle" android:text="w" />
+        <Button style="@style/KeyStyle" android:text="e" />
+        <Button style="@style/KeyStyle" android:text="r" />
+        <Button style="@style/KeyStyle" android:text="t" />
+        <Button style="@style/KeyStyle" android:text="y" />
+        <Button style="@style/KeyStyle" android:text="u" />
+        <Button style="@style/KeyStyle" android:text="i" />
+        <Button style="@style/KeyStyle" android:text="o" />
+        <Button style="@style/KeyStyle" android:text="p" />
+    </LinearLayout>
+
+    <!-- Row 2: A - L -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp">
+
+        <Button style="@style/KeyStyle" android:text="a" />
+        <Button style="@style/KeyStyle" android:text="s" />
+        <Button style="@style/KeyStyle" android:text="d" />
+        <Button style="@style/KeyStyle" android:text="f" />
+        <Button style="@style/KeyStyle" android:text="g" />
+        <Button style="@style/KeyStyle" android:text="h" />
+        <Button style="@style/KeyStyle" android:text="j" />
+        <Button style="@style/KeyStyle" android:text="k" />
+        <Button style="@style/KeyStyle" android:text="l" />
+    </LinearLayout>
+
+    <!-- Row 3: Shift + Z-M + Backspace -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/keyShift"
+            style="@style/ActionKeyStyle"
+            android:layout_weight="1.4"
+            android:text="⇧" />
+        <Button style="@style/KeyStyle" android:text="z" />
+        <Button style="@style/KeyStyle" android:text="x" />
+        <Button style="@style/KeyStyle" android:text="c" />
+        <Button style="@style/KeyStyle" android:text="v" />
+        <Button style="@style/KeyStyle" android:text="b" />
+        <Button style="@style/KeyStyle" android:text="n" />
+        <Button style="@style/KeyStyle" android:text="m" />
+        <Button
+            android:id="@+id/keyBackspace"
+            style="@style/ActionKeyStyle"
+            android:layout_weight="1.4"
+            android:text="⌫" />
+    </LinearLayout>
+
+    <!-- Row 4: ?123 + Lang + Space + Enter -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/keySymbols"
+            style="@style/ActionKeyStyle"
+            android:layout_weight="1.3"
+            android:text="?123" />
+        <Button
+            android:id="@+id/keyLangSwitch"
+            style="@style/ActionKeyStyle"
+            android:layout_weight="1.3"
+            android:text="🌐" />
+        <Button
+            android:id="@+id/keySpace"
+            style="@style/KeyStyle"
+            android:layout_weight="4"
+            android:text="GU • EN" />
+        <Button
+            android:id="@+id/keyEnter"
+            style="@style/ActionKeyStyle"
+            android:layout_weight="1.5"
+            android:text="↵" />
+    </LinearLayout>
+
+</LinearLayout>
