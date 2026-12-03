@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/keyboardRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#1E2320"
+    android:orientation="vertical"
+    android:paddingBottom="4dp">
+
+    <!-- 1. Suggestion Strip -->
+    <LinearLayout
+        android:id="@+id/suggestionStrip"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp">
+
+        <ImageButton
+            android:id="@+id/btnToggleTiles"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Toggle Tiles"
+            android:src="@android:drawable/ic_menu_more" />
+
+        <TextView
+            android:id="@+id/suggLeft"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Kem"
+            android:textColor="#E8ECEA"
+            android:textSize="15sp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="20dp"
+            android:background="#3A423E" />
+
+        <TextView
+            android:id="@+id/suggCenter"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Kem chho"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="20dp"
+            android:background="#3A423E" />
+
+        <TextView
+            android:id="@+id/suggRight"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="કેમ છો"
+            android:textColor="#E8ECEA"
+            android:textSize="15sp" />
+
+        <ImageButton
+            android:id="@+id/btnOpenSettings"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Settings"
+            android:src="@android:drawable/ic_menu_preferences" />
+    </LinearLayout>
+
+    <!-- 2. Quick Tiles Panel (Undo, Resize, Language, Theme, Clipboard, Emoji) -->
+    <GridLayout
+        android:id="@+id/tilesPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:columnCount="2"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/tileUndo"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:backgroundTint="#2E3531"
+            android:text="Undo"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/tileResize"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:backgroundTint="#2E3531"
+            android:text="Resize"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/tileLanguage"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:backgroundTint="#2E3531"
+            android:text="Language"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/tileTheme"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:backgroundTint="#2E3531"
+            android:text="Theme"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/tileClipboard"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:backgroundTint="#2E3531"
+            android:text="Clipboard"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/tileEmoji"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_columnWeight="1"
+            android:layout_margin="4dp"
+            android:backgroundTint="#2E3531"
+            android:text="Emoji"
+            android:textColor="#FFFFFF" />
+    </GridLayout>
+
+    <!-- 3. Active Keys Container (QWERTY / Gujarati / Symbols / Emoji / Clipboard) -->
+    <FrameLayout
+        android:id="@+id/keysContainer"
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:paddingHorizontal="4dp">
+
+        <include
+            android:id="@+id/layoutQwerty"
+            layout="@layout/layout_qwerty_base" />
+
+    </FrameLayout>
+
+</LinearLayout>
