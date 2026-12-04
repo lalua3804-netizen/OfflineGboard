@@ -8,7 +8,6 @@ class OfflineDictionaryManager(context: Context) {
 
     private val prefs = context.getSharedPreferences("offline_keyboard_prefs", Context.MODE_PRIVATE)
 
-    // Default English, Gujarati & Custom Shortcuts
     private val defaultShortcuts = mapOf(
         "kem" to "Kem chho",
         "km" to "Kem chho",
@@ -16,6 +15,7 @@ class OfflineDictionaryManager(context: Context) {
         "badal" to "વાદળ",
         "majama" to "મજામાં",
         "su" to "શું",
+        "shu" to "શું",
         "chhe" to "છે",
         "nathi" to "નથી",
         "aavjo" to "આવજો",
@@ -30,22 +30,28 @@ class OfflineDictionaryManager(context: Context) {
     )
 
     fun getShortcuts(): MutableMap<String, String> {
-        val raw = prefs.getString("shortcuts_json", null)
         val map = defaultShortcuts.toMutableMap()
-        if (raw != null) {
-            val obj = JSONObject(raw)
-            obj.keys().forEach { key ->
-                map[key.lowercase()] = obj.getString(key)
+        try {
+            val raw = prefs.getString("shortcuts_json", null)
+            if (raw != null) {
+                val obj = JSONObject(raw)
+                obj.keys().forEach { key ->
+                    map[key.lowercase()] = obj.getString(key)
+                }
             }
+        } catch (_: Exception) {
         }
         return map
     }
 
     fun saveShortcut(trigger: String, expansion: String) {
-        val current = JSONObject(prefs.getString("shortcuts_json", "{}") ?: "{}")
-        current.put(trigger.trim().lowercase(), expansion.trim())
-        prefs.edit().putString("shortcuts_json", current.toString()).apply()
-        learnWord(expansion.trim())
+        try {
+            val current = JSONObject(prefs.getString("shortcuts_json", "{}") ?: "{}")
+            current.put(trigger.trim().lowercase(), expansion.trim())
+            prefs.edit().putString("shortcuts_json", current.toString()).apply()
+            learnWord(expansion.trim())
+        } catch (_: Exception) {
+        }
     }
 
     fun learnWord(word: String) {
@@ -61,7 +67,6 @@ class OfflineDictionaryManager(context: Context) {
         return defaultWords.toSet() + saved
     }
 
-    // Current word parthi 3 suggestions (Left, Center Auto-Correct, Right Gujarati/Match) aape chhe
     fun getSuggestions(currentWord: String): Triple<String, String, String> {
         val query = currentWord.trim()
         if (query.isEmpty()) {
@@ -72,17 +77,13 @@ class OfflineDictionaryManager(context: Context) {
         val shortcuts = getShortcuts()
         val learned = getLearnedWords()
 
-        // 1. Exact shortcut match (e.g., "kem" -> "Kem chho")
         val exactShortcut = shortcuts[lower]
-
-        // 2. Prefix or similar fuzzy match (1-2 letter typo tolerance)
         val prefixMatch = learned.firstOrNull {
             it.lowercase().startsWith(lower) && !it.equals(query, ignoreCase = true)
         } ?: learned.firstOrNull {
             isSimilar(lower, it.lowercase())
         }
 
-        // 3. Gujarati match if available
         val gujaratiMatch = shortcuts.entries.firstOrNull {
             it.key.startsWith(lower) && it.value.any { ch -> ch in '\u0A80'..'\u0AFF' }
         }?.value ?: learned.firstOrNull {
@@ -108,7 +109,6 @@ class OfflineDictionaryManager(context: Context) {
         }
     }
 
-    // Simple offline Levenshtein-1 similarity check
     private fun isSimilar(a: String, b: String): Boolean {
         if (kotlin.math.abs(a.length - b.length) > 1) return false
         var diffs = 0
@@ -121,29 +121,40 @@ class OfflineDictionaryManager(context: Context) {
         return diffs == 1
     }
 
-    // Offline Clipboard History
     fun addClipboardItem(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         val list = getClipboardHistory().toMutableList()
         list.remove(clean)
         list.add(0, clean)
-        if (list.size > 20) list.subList(20, list.size).clear()
+        if (list.size > 25) list.subList(25, list.size).clear()
         prefs.edit().putString("clipboard_json", JSONArray(list).toString()).apply()
     }
 
     fun getClipboardHistory(): List<String> {
-        val raw = prefs.getString("clipboard_json", null) ?: return listOf("Kem chho", "કેમ છો")
-        val arr = JSONArray(raw)
-        return List(arr.length()) { arr.getString(it) }
+        return try {
+            val raw = prefs.getString("clipboard_json", null) ?: return listOf("Kem chho", "કેમ છો")
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.getString(it) }
+        } catch (_: Exception) {
+            listOf("Kem chho", "કેમ છો")
+        }
     }
 
-    // Settings Preferences
-    var isAutoCorrectEnabled: () -> Boolean = { prefs.getBoolean("auto_correct", true) }
+    fun isAutoCorrectEnabled(): Boolean = prefs.getBoolean("auto_correct", true)
     fun setAutoCorrectEnabled(enabled: Boolean) = prefs.edit().putBoolean("auto_correct", enabled).apply()
 
-    fun getKeyboardHeightDp(): Int = prefs.getInt("kb_height_dp", 220)
-    fun setKeyboardHeightDp(dp: Int) = prefs.edit().putInt("kb_height_dp", dp.coerceIn(170, 320)).apply()
+    fun isPopupEnabled(): Boolean = prefs.getBoolean("key_popup", true)
+    fun setPopupEnabled(enabled: Boolean) = prefs.edit().putBoolean("key_popup", enabled).apply()
+
+    fun isVibrateEnabled(): Boolean = prefs.getBoolean("key_vibrate", true)
+    fun setVibrateEnabled(enabled: Boolean) = prefs.edit().putBoolean("key_vibrate", enabled).apply()
+
+    fun isKeyBordersEnabled(): Boolean = prefs.getBoolean("key_borders", true)
+    fun setKeyBordersEnabled(enabled: Boolean) = prefs.edit().putBoolean("key_borders", enabled).apply()
+
+    fun getKeyboardHeightDp(): Int = prefs.getInt("kb_height_dp", 230)
+    fun setKeyboardHeightDp(dp: Int) = prefs.edit().putInt("kb_height_dp", dp.coerceIn(180, 320)).apply()
 
     fun getThemeIndex(): Int = prefs.getInt("theme_index", 0)
     fun setThemeIndex(index: Int) = prefs.edit().putInt("theme_index", index).apply()
