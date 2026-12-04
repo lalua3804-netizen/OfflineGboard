@@ -11,6 +11,7 @@ import android.os.Vibrator
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -23,12 +24,12 @@ import java.util.ArrayDeque
 class OfflineKeyboardService : InputMethodService() {
 
     private lateinit var dictManager: OfflineDictionaryManager
-    private lateinit var rootView: LinearLayout
-    private lateinit var keysContainer: FrameLayout
-    private lateinit var tilesPanel: GridLayout
-    private lateinit var suggLeft: TextView
-    private lateinit var suggCenter: TextView
-    private lateinit var suggRight: TextView
+    private var rootView: LinearLayout? = null
+    private var keysContainer: FrameLayout? = null
+    private var tilesPanel: GridLayout? = null
+    private var suggLeft: TextView? = null
+    private var suggCenter: TextView? = null
+    private var suggRight: TextView? = null
 
     private val currentWord = StringBuilder()
     private val undoStack = ArrayDeque<String>()
@@ -51,66 +52,119 @@ class OfflineKeyboardService : InputMethodService() {
         "🤣", "😍", "🥳", "🤝", "👏", "💪", "🌟", "🎶"
     )
 
-    override fun onCreate() {
-        super.onCreate()
-        dictManager = OfflineDictionaryManager(this)
-
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.addPrimaryClipChangedListener {
-            val text = cm.primaryClip?.getItemAt(0)?.text?.toString()
-            if (!text.isNullOrBlank()) {
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val text = cm?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+            if (!text.isNullOrBlank() && ::dictManager.isInitialized) {
                 dictManager.addClipboardItem(text)
             }
+        } catch (_: Exception) {
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        try {
+            dictManager = OfflineDictionaryManager(this)
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.addPrimaryClipChangedListener(clipListener)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.removePrimaryClipChangedListener(clipListener)
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
-        rootView = layoutInflater.inflate(R.layout.keyboard_view, null) as LinearLayout
-        keysContainer = rootView.findViewById(R.id.keysContainer)
-        tilesPanel = rootView.findViewById(R.id.tilesPanel)
-        suggLeft = rootView.findViewById(R.id.suggLeft)
-        suggCenter = rootView.findViewById(R.id.suggCenter)
-        suggRight = rootView.findViewById(R.id.suggRight)
+        return try {
+            if (!::dictManager.isInitialized) {
+                dictManager = OfflineDictionaryManager(this)
+            }
+            val inflated = layoutInflater.inflate(R.layout.keyboard_view, null) as LinearLayout
+            rootView = inflated
+            keysContainer = inflated.findViewById(R.id.keysContainer)
+            tilesPanel = inflated.findViewById(R.id.tilesPanel)
+            suggLeft = inflated.findViewById(R.id.suggLeft)
+            suggCenter = inflated.findViewById(R.id.suggCenter)
+            suggRight = inflated.findViewById(R.id.suggRight)
 
-        applySavedHeight()
-        applyTheme(dictManager.getThemeIndex())
-        setupTopBarAndTiles()
-        renderMainKeyboard()
-        refreshSuggestions()
+            applySavedHeight()
+            applyTheme(dictManager.getThemeIndex())
+            setupTopBarAndTiles()
+            renderMainKeyboard()
+            refreshSuggestions()
+            inflated
+        } catch (_: Exception) {
+            val fallback = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Color.parseColor("#1E2320"))
+                setPadding(24, 24, 24, 24)
+            }
+            val tv = TextView(this).apply {
+                text = "Offline Gboard ready — tap space or letters"
+                setTextColor(Color.WHITE)
+            }
+            fallback.addView(tv)
+            fallback
+        }
+    }
 
-        return rootView
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        try {
+            currentWord.clear()
+            if (::dictManager.isInitialized && rootView != null) {
+                applySavedHeight()
+                applyTheme(dictManager.getThemeIndex())
+                refreshSuggestions()
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun setupTopBarAndTiles() {
-        rootView.findViewById<ImageButton>(R.id.btnToggleTiles).setOnClickListener {
+        val root = rootView ?: return
+        root.findViewById<ImageButton>(R.id.btnToggleTiles)?.setOnClickListener {
             vibrateKey()
-            tilesPanel.visibility = if (tilesPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            tilesPanel?.let { panel ->
+                panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
         }
 
-        rootView.findViewById<ImageButton>(R.id.btnOpenSettings).setOnClickListener {
+        root.findViewById<ImageButton>(R.id.btnOpenSettings)?.setOnClickListener {
             vibrateKey()
-            val intent = Intent(this, KeyboardSettingsActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                val intent = Intent(this, KeyboardSettingsActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
             }
-            startActivity(intent)
         }
 
         val onSuggestionClick = View.OnClickListener { v ->
-            val chosen = (v as TextView).text.toString()
+            val chosen = (v as? TextView)?.text?.toString().orEmpty()
             if (chosen.isNotEmpty()) {
                 commitSuggestion(chosen)
             }
         }
-        suggLeft.setOnClickListener(onSuggestionClick)
-        suggCenter.setOnClickListener(onSuggestionClick)
-        suggRight.setOnClickListener(onSuggestionClick)
+        suggLeft?.setOnClickListener(onSuggestionClick)
+        suggCenter?.setOnClickListener(onSuggestionClick)
+        suggRight?.setOnClickListener(onSuggestionClick)
 
-        rootView.findViewById<Button>(R.id.tileUndo).setOnClickListener {
+        root.findViewById<Button>(R.id.tileUndo)?.setOnClickListener {
             vibrateKey()
             performUndo()
         }
 
-        rootView.findViewById<Button>(R.id.tileResize).setOnClickListener {
+        root.findViewById<Button>(R.id.tileResize)?.setOnClickListener {
             vibrateKey()
             val nextHeight = when (dictManager.getKeyboardHeightDp()) {
                 in 170..195 -> 220
@@ -122,41 +176,42 @@ class OfflineKeyboardService : InputMethodService() {
             applySavedHeight()
         }
 
-        rootView.findViewById<Button>(R.id.tileLanguage).setOnClickListener {
+        root.findViewById<Button>(R.id.tileLanguage)?.setOnClickListener {
             vibrateKey()
             isGujarati = !isGujarati
             isSymbolMode = false
-            tilesPanel.visibility = View.GONE
+            tilesPanel?.visibility = View.GONE
             renderMainKeyboard()
         }
 
-        rootView.findViewById<Button>(R.id.tileTheme).setOnClickListener {
+        root.findViewById<Button>(R.id.tileTheme)?.setOnClickListener {
             vibrateKey()
             val nextTheme = (dictManager.getThemeIndex() + 1) % 4
             dictManager.setThemeIndex(nextTheme)
             applyTheme(nextTheme)
         }
 
-        rootView.findViewById<Button>(R.id.tileClipboard).setOnClickListener {
+        root.findViewById<Button>(R.id.tileClipboard)?.setOnClickListener {
             vibrateKey()
-            tilesPanel.visibility = View.GONE
+            tilesPanel?.visibility = View.GONE
             showClipboardPanel()
         }
 
-        rootView.findViewById<Button>(R.id.tileEmoji).setOnClickListener {
+        root.findViewById<Button>(R.id.tileEmoji)?.setOnClickListener {
             vibrateKey()
-            tilesPanel.visibility = View.GONE
+            tilesPanel?.visibility = View.GONE
             showEmojiPanel()
         }
     }
     private fun renderMainKeyboard() {
-        keysContainer.removeAllViews()
+        val container = keysContainer ?: return
+        container.removeAllViews()
         when {
             isSymbolMode -> showSymbolsLayout()
             isGujarati -> showGujaratiLayout()
             else -> {
-                val qwertyView = layoutInflater.inflate(R.layout.layout_qwerty_base, keysContainer, false)
-                keysContainer.addView(qwertyView)
+                val qwertyView = layoutInflater.inflate(R.layout.layout_qwerty_base, container, false)
+                container.addView(qwertyView)
                 bindQwertyButtons(qwertyView)
             }
         }
@@ -212,6 +267,7 @@ class OfflineKeyboardService : InputMethodService() {
     }
 
     private fun showGujaratiLayout() {
+        val container = keysContainer ?: return
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
@@ -257,10 +313,11 @@ class OfflineKeyboardService : InputMethodService() {
             currentInputConnection?.commitText("\n", 1)
         })
         wrapper.addView(bottomRow)
-        keysContainer.addView(wrapper)
+        container.addView(wrapper)
     }
 
     private fun showSymbolsLayout() {
+        val container = keysContainer ?: return
         val page1 = listOf(
             listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
             listOf("@", "#", "₹", "_", "&", "-", "+", "(", ")", "/"),
@@ -316,11 +373,12 @@ class OfflineKeyboardService : InputMethodService() {
             currentInputConnection?.commitText("\n", 1)
         })
         wrapper.addView(bottomRow)
-        keysContainer.addView(wrapper)
+        container.addView(wrapper)
     }
 
     private fun showEmojiPanel() {
-        keysContainer.removeAllViews()
+        val container = keysContainer ?: return
+        container.removeAllViews()
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
@@ -356,11 +414,12 @@ class OfflineKeyboardService : InputMethodService() {
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx())
         })
-        keysContainer.addView(wrapper)
+        container.addView(wrapper)
     }
 
     private fun showClipboardPanel() {
-        keysContainer.removeAllViews()
+        val container = keysContainer ?: return
+        container.removeAllViews()
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
@@ -399,7 +458,7 @@ class OfflineKeyboardService : InputMethodService() {
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dpToPx())
         })
-        keysContainer.addView(wrapper)
+        container.addView(wrapper)
     }
     private fun commitCharacter(ch: String) {
         val ic = currentInputConnection ?: return
@@ -477,15 +536,16 @@ class OfflineKeyboardService : InputMethodService() {
 
     private fun refreshSuggestions() {
         val (left, center, right) = dictManager.getSuggestions(currentWord.toString())
-        suggLeft.text = left
-        suggCenter.text = center
-        suggRight.text = right
+        suggLeft?.text = left
+        suggCenter?.text = center
+        suggRight?.text = right
     }
 
     private fun applySavedHeight() {
-        val params = keysContainer.layoutParams
+        val container = keysContainer ?: return
+        val params = container.layoutParams ?: return
         params.height = dictManager.getKeyboardHeightDp().dpToPx()
-        keysContainer.layoutParams = params
+        container.layoutParams = params
     }
 
     private fun applyTheme(themeIndex: Int) {
@@ -496,10 +556,10 @@ class OfflineKeyboardService : InputMethodService() {
             else -> "#1E2320"
         }
         val textColor = if (themeIndex == 3) Color.BLACK else Color.WHITE
-        rootView.setBackgroundColor(Color.parseColor(bgColor))
-        suggLeft.setTextColor(textColor)
-        suggCenter.setTextColor(textColor)
-        suggRight.setTextColor(textColor)
+        rootView?.setBackgroundColor(Color.parseColor(bgColor))
+        suggLeft?.setTextColor(textColor)
+        suggCenter?.setTextColor(textColor)
+        suggRight?.setTextColor(textColor)
     }
 
     private fun createKeyButton(label: String, weight: Float = 1f, onClick: () -> Unit): Button {
