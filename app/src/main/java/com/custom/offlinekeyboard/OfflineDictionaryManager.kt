@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class ClipItem(val text: String, val pinned: Boolean = false)
+data class EmojiSection(val id: String, val title: String, val emojis: List<String>)
 
 class OfflineDictionaryManager(context: Context) {
 
@@ -16,7 +17,6 @@ class OfflineDictionaryManager(context: Context) {
         const val LANG_GU = 2
     }
 
-    // Common English words (offline base)
     private val baseEnglishWords = listOf(
         "the", "and", "you", "that", "for", "with", "have", "this", "from", "they",
         "what", "when", "where", "which", "there", "their", "about", "would", "could",
@@ -26,11 +26,31 @@ class OfflineDictionaryManager(context: Context) {
         "photo", "video", "keyboard", "offline", "settings", "language", "search",
         "update", "install", "download", "working", "problem", "solution", "change",
         "delete", "select", "copy", "paste", "space", "enter", "emoji", "theme",
-        "height", "size", "border", "white", "black", "color", "fast", "slow"
+        "height", "size", "border", "white", "black", "color", "fast", "slow",
+        "come", "computer", "company", "comment", "comments", "commerce", "commission",
+        "commodity", "comfort", "common", "complete", "compare", "communication",
+        "fine", "human", "okay", "doctor", "student", "teacher", "engineer", "going",
+        "coming", "doing", "ready", "busy", "free", "here", "home", "school", "college",
+        "chemistry", "science", "project", "android", "github", "application", "system"
     )
 
-    // Common English -> Gujarati transliteration dictionary (offline base)
+    private val nextWordMap = mapOf(
+        "i" to listOf("am", "have", "will", "want", "think"),
+        "am" to listOf("fine", "ok", "good", "going", "ready", "human", "doctor"),
+        "how" to listOf("are", "is", "to", "much", "many"),
+        "are" to listOf("you", "we", "they", "going", "fine"),
+        "good" to listOf("morning", "night", "evening", "luck", "job"),
+        "thank" to listOf("you", "god"),
+        "what" to listOf("is", "are", "happened", "about"),
+        "where" to listOf("are", "is", "to"),
+        "please" to listOf("send", "call", "check", "help", "wait"),
+        "happy" to listOf("birthday", "new", "diwali", "holi")
+    )
+
     private val baseEnToGu = mapOf(
+        "k" to listOf("ક", "કે", "કર"),
+        "ka" to listOf("ક", "કા", "કામ", "કાલે"),
+        "ke" to listOf("કે", "કેમ", "કેવી"),
         "kem" to listOf("કેમ", "કેમ છો"),
         "chho" to listOf("છો"),
         "cho" to listOf("છો"),
@@ -83,10 +103,21 @@ class OfflineDictionaryManager(context: Context) {
         "koi" to listOf("કોઈ"),
         "pan" to listOf("પણ"),
         "ane" to listOf("અને"),
-        "ke" to listOf("કે"),
         "ma" to listOf("માં"),
         "thi" to listOf("થી"),
-        "par" to listOf("પર"),
+        "par" to listOf("પર", "પરિવાર", "પરીક્ષા", "પરિણામ", "પરવાનગી", "પરિસ્થિતિ", "પરંપરા", "પરિચય"),
+        "parivar" to listOf("પરિવાર"),
+        "pariksha" to listOf("પરીક્ષા"),
+        "parinam" to listOf("પરિણામ"),
+        "parvangi" to listOf("પરવાનગી"),
+        "paristhiti" to listOf("પરિસ્થિતિ"),
+        "parampara" to listOf("પરંપરા"),
+        "parichay" to listOf("પરિચય"),
+        "samantar" to listOf("સમાંતર"),
+        "nagar" to listOf("નગર"),
+        "pani" to listOf("પાણી"),
+        "ghar" to listOf("ઘર"),
+        "vasti" to listOf("વસ્તી"),
         "mate" to listOf("માટે"),
         "sathe" to listOf("સાથે"),
         "vagar" to listOf("વગર"),
@@ -98,7 +129,6 @@ class OfflineDictionaryManager(context: Context) {
 
     fun getLanguageMode(): Int = prefs.getInt("lang_mode", LANG_EN)
     fun setLanguageMode(mode: Int) = prefs.edit().putInt("lang_mode", mode.coerceIn(0, 2)).apply()
-
     fun getShortcuts(): MutableMap<String, String> {
         val map = mutableMapOf<String, String>()
         try {
@@ -137,7 +167,6 @@ class OfflineDictionaryManager(context: Context) {
         return prefs.getStringSet("learned_words", emptySet()) ?: emptySet()
     }
 
-    // Remember words whose auto-correction the user undid/edited
     fun markAutoCorrectRejected(trigger: String) {
         val clean = trigger.trim().lowercase()
         if (clean.isEmpty()) return
@@ -151,7 +180,13 @@ class OfflineDictionaryManager(context: Context) {
         return set.contains(trigger.trim().lowercase())
     }
 
-    // Returns empty list when nothing is typed (so toolbar icons show instead)
+    fun getNextWordSuggestions(previousWord: String, langMode: Int): List<String> {
+        if (langMode != LANG_EN) return emptyList()
+        val prev = previousWord.trim().lowercase()
+        if (prev.isEmpty()) return emptyList()
+        return nextWordMap[prev]?.take(3) ?: emptyList()
+    }
+
     fun getSuggestions(currentWord: String, langMode: Int): List<String> {
         val query = currentWord.trim()
         if (query.isEmpty()) return emptyList()
@@ -161,22 +196,27 @@ class OfflineDictionaryManager(context: Context) {
         val shortcuts = getShortcuts()
         val learned = getLearnedWords()
 
-        // 1. Custom shortcut always first
         shortcuts[lower]?.let { results.add(it) }
 
         when (langMode) {
             LANG_EN_TO_GU -> {
-                // Exact English -> Gujarati matches
                 baseEnToGu[lower]?.forEach { results.add(it) }
-                // Prefix matches in English -> Gujarati
                 baseEnToGu.entries.forEach { (k, vList) ->
                     if (k.startsWith(lower) && k != lower) {
                         vList.forEach { results.add(it) }
                     }
                 }
-                // Learned Gujarati words
+                val phonetic = transliterateToGujarati(lower)
+                if (phonetic.isNotEmpty()) results.add(phonetic)
+
+                if (lower.length >= 3) {
+                    baseEnToGu.entries.forEach { (k, vList) ->
+                        if (editDistance(lower, k) <= if (lower.length >= 6) 2 else 1) {
+                            vList.forEach { results.add(it) }
+                        }
+                    }
+                }
                 learned.filter { it.startsWith(query, ignoreCase = true) }.forEach { results.add(it) }
-                // Keep typed English word as fallback option
                 results.add(query)
             }
             LANG_GU -> {
@@ -185,18 +225,19 @@ class OfflineDictionaryManager(context: Context) {
                 results.add(query)
             }
             else -> {
-                // English mode: learned words + base English prefix & fuzzy matches
                 learned.filter { it.startsWith(query, ignoreCase = true) }.forEach { results.add(it) }
                 baseEnglishWords.filter { it.startsWith(lower) }.forEach { results.add(it) }
-                if (results.size < 3 && lower.length >= 3) {
-                    (learned + baseEnglishWords).firstOrNull { isSimilar(lower, it.lowercase()) }
-                        ?.let { results.add(it) }
+                if (lower.length >= 3) {
+                    val maxDist = if (lower.length >= 6) 2 else 1
+                    (learned + baseEnglishWords)
+                        .filter { editDistance(lower, it.lowercase()) <= maxDist }
+                        .sortedBy { editDistance(lower, it.lowercase()) }
+                        .forEach { results.add(it) }
                 }
                 results.add(query)
             }
         }
-
-        return results.take(3)
+        return results.take(5)
     }
 
     fun getAutoCorrection(typedWord: String, langMode: Int): String? {
@@ -209,29 +250,179 @@ class OfflineDictionaryManager(context: Context) {
 
         if (langMode == LANG_EN_TO_GU) {
             baseEnToGu[lower]?.firstOrNull()?.let { return it }
+            if (lower.length >= 3) {
+                val maxDist = if (lower.length >= 6) 2 else 1
+                val bestKey = baseEnToGu.keys
+                    .filter { editDistance(lower, it) <= maxDist }
+                    .minByOrNull { editDistance(lower, it) }
+                if (bestKey != null) return baseEnToGu[bestKey]?.firstOrNull()
+            }
+            val phonetic = transliterateToGujarati(lower)
+            if (phonetic.isNotEmpty()) return phonetic
         }
 
         if (langMode == LANG_EN && lower.length >= 3) {
             val allWords = getLearnedWords() + baseEnglishWords
             if (allWords.any { it.equals(lower, ignoreCase = true) }) return null
-            return allWords.firstOrNull { candidate ->
-                val cLower = candidate.lowercase()
-                cLower != lower && isSimilar(lower, cLower)
-            }
+            val maxDist = if (lower.length >= 6) 2 else 1
+            return allWords
+                .filter { editDistance(lower, it.lowercase()) <= maxDist }
+                .minByOrNull { editDistance(lower, it.lowercase()) }
         }
         return null
     }
+    fun transliterateToGujarati(input: String): String {
+        val consonants = mapOf(
+            "kh" to "ખ", "gh" to "ઘ", "chh" to "છ", "ch" to "ચ", "jh" to "ઝ",
+            "th" to "થ", "dh" to "ધ", "ph" to "ફ", "bh" to "ભ", "sh" to "શ",
+            "k" to "ક", "g" to "ગ", "c" to "ક", "j" to "જ", "t" to "ત",
+            "d" to "દ", "n" to "ન", "p" to "પ", "f" to "ફ", "b" to "બ",
+            "m" to "મ", "y" to "ય", "r" to "ર", "l" to "લ", "v" to "વ",
+            "w" to "વ", "s" to "સ", "h" to "હ", "z" to "ઝ"
+        )
+        val matras = mapOf(
+            "aa" to "ા", "ee" to "ી", "oo" to "ૂ", "ai" to "ૈ", "au" to "ૌ",
+            "a" to "", "i" to "િ", "u" to "ુ", "e" to "ે", "o" to "ો"
+        )
+        val vowels = mapOf(
+            "aa" to "આ", "ee" to "ઈ", "oo" to "ઊ", "ai" to "ઐ", "au" to "ઔ",
+            "a" to "અ", "i" to "ઇ", "u" to "ઉ", "e" to "એ", "o" to "ઓ"
+        )
 
-    private fun isSimilar(a: String, b: String): Boolean {
-        if (kotlin.math.abs(a.length - b.length) > 1) return false
-        var diffs = 0
-        val minLen = minOf(a.length, b.length)
-        for (i in 0 until minLen) {
-            if (a[i] != b[i]) diffs++
-            if (diffs > 1) return false
+        val sb = StringBuilder()
+        var i = 0
+        val s = input.lowercase()
+        while (i < s.length) {
+            var matched = false
+            for (len in 3 downTo 1) {
+                if (i + len <= s.length) {
+                    val sub = s.substring(i, i + len)
+                    val gujC = consonants[sub]
+                    if (gujC != null) {
+                        sb.append(gujC)
+                        i += len
+                        for (vLen in 2 downTo 1) {
+                            if (i + vLen <= s.length) {
+                                val vSub = s.substring(i, i + vLen)
+                                val m = matras[vSub]
+                                if (m != null) {
+                                    sb.append(m)
+                                    i += vLen
+                                    break
+                                }
+                            }
+                        }
+                        matched = true
+                        break
+                    }
+                }
+            }
+            if (!matched) {
+                for (vLen in 2 downTo 1) {
+                    if (i + vLen <= s.length) {
+                        val vSub = s.substring(i, i + vLen)
+                        val gujV = vowels[vSub]
+                        if (gujV != null) {
+                            sb.append(gujV)
+                            i += vLen
+                            matched = true
+                            break
+                        }
+                    }
+                }
+            }
+            if (!matched) {
+                sb.append(s[i])
+                i++
+            }
         }
-        diffs += kotlin.math.abs(a.length - b.length)
-        return diffs == 1
+        return sb.toString()
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 2) return 3
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..b.length) {
+                val temp = dp[j]
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + cost)
+                prev = temp
+            }
+        }
+        return dp[b.length]
+    }
+
+    // Recent Emojis (max 30)
+    fun addRecentEmoji(emoji: String) {
+        val list = getRecentEmojis().toMutableList()
+        list.remove(emoji)
+        list.add(0, emoji)
+        prefs.edit().putString("recent_emojis", JSONArray(list.take(30)).toString()).apply()
+    }
+
+    fun getRecentEmojis(): List<String> {
+        return try {
+            val raw = prefs.getString("recent_emojis", null) ?: return emptyList()
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.getString(it) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // Custom Emoji Sections (Add, Paste/Save, Delete)
+    fun getEmojiSections(): List<EmojiSection> {
+        return try {
+            val raw = prefs.getString("custom_emoji_sections", null) ?: return emptyList()
+            val arr = JSONArray(raw)
+            val list = mutableListOf<EmojiSection>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val eArr = obj.getJSONArray("e")
+                val emojis = List(eArr.length()) { eArr.getString(it) }
+                list.add(EmojiSection(obj.getString("id"), obj.getString("t"), emojis))
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun createEmojiSection(title: String): EmojiSection {
+        val list = getEmojiSections().toMutableList()
+        val sec = EmojiSection("sec_${System.currentTimeMillis()}", title, emptyList())
+        list.add(sec)
+        saveEmojiSections(list)
+        return sec
+    }
+
+    fun addEmojisToSection(sectionId: String, emojisToAdd: List<String>) {
+        val list = getEmojiSections().map { sec ->
+            if (sec.id == sectionId) {
+                val merged = (sec.emojis + emojisToAdd).distinct()
+                sec.copy(emojis = merged)
+            } else sec
+        }
+        saveEmojiSections(list)
+    }
+
+    fun deleteEmojiSection(sectionId: String) {
+        saveEmojiSections(getEmojiSections().filterNot { it.id == sectionId })
+    }
+
+    private fun saveEmojiSections(sections: List<EmojiSection>) {
+        val arr = JSONArray()
+        sections.forEach { sec ->
+            val obj = JSONObject()
+            obj.put("id", sec.id)
+            obj.put("t", sec.title)
+            obj.put("e", JSONArray(sec.emojis))
+            arr.put(obj)
+        }
+        prefs.edit().putString("custom_emoji_sections", arr.toString()).apply()
     }
 
     // Clipboard with One-Time Suggestion + Pin & Delete
@@ -306,6 +497,12 @@ class OfflineDictionaryManager(context: Context) {
 
     fun getKeyboardHeightDp(): Int = prefs.getInt("kb_height_dp", 215)
     fun setKeyboardHeightDp(dp: Int) = prefs.edit().putInt("kb_height_dp", dp.coerceIn(170, 310)).apply()
+
+    fun getKeyTextSizeSp(): Int = prefs.getInt("key_text_size_sp", 18)
+    fun setKeyTextSizeSp(sp: Int) = prefs.edit().putInt("key_text_size_sp", sp.coerceIn(14, 26)).apply()
+
+    fun getKeyTextBoldLevel(): Int = prefs.getInt("key_text_bold_level", 0)
+    fun setKeyTextBoldLevel(level: Int) = prefs.edit().putInt("key_text_bold_level", level.coerceIn(0, 4)).apply()
 
     fun getThemeIndex(): Int = prefs.getInt("theme_index", 0)
     fun setThemeIndex(index: Int) = prefs.edit().putInt("theme_index", index).apply()
