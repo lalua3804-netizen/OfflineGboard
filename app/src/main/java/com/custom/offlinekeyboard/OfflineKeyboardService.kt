@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,11 +15,11 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
@@ -41,6 +42,7 @@ class OfflineKeyboardService : InputMethodService() {
 
     private var keyPopup: PopupWindow? = null
     private var keyPopupText: TextView? = null
+    private val dismissPopupRunnable = Runnable { dismissKeyPopup() }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val currentWord = StringBuilder()
@@ -59,7 +61,7 @@ class OfflineKeyboardService : InputMethodService() {
     private var isNumpadMode = false
     private var isSearchAction = false
     private var activeOverlayPanel: String? = null // "tiles", "emoji", "clipboard", "resize", "lang"
-    private var selectedEmojiTab: String = "recent" // "recent" or sectionId
+    private var selectedEmojiTab: String = "recent" // "recent", sectionId, or "add_new"
 
     private data class ThemeColors(
         val bg: Int,
@@ -132,6 +134,15 @@ class OfflineKeyboardService : InputMethodService() {
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::rootView.isInitialized) {
+            applyThemeAndHeight()
+            renderActiveView()
+            refreshTopBar()
+        }
+    }
+
     override fun onCreateInputView(): View {
         if (!::dictManager.isInitialized) {
             dictManager = OfflineDictionaryManager(this)
@@ -161,9 +172,19 @@ class OfflineKeyboardService : InputMethodService() {
         }
     }
 
+    private fun isSystemDarkMode(): Boolean {
+        val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return uiMode == Configuration.UI_MODE_NIGHT_YES
+    }
+
     private fun currentTheme(): ThemeColors {
-        return when (dictManager.getThemeIndex()) {
-            1 -> ThemeColors(
+        val idx = dictManager.getThemeIndex()
+        val effective = if (idx == 0) {
+            if (isSystemDarkMode()) 1 else 3
+        } else idx
+
+        return when (effective) {
+            2 -> ThemeColors(
                 bg = Color.parseColor("#000000"),
                 keyBg = Color.parseColor("#1D1D1D"),
                 actionBg = Color.parseColor("#2B2B2B"),
@@ -172,16 +193,6 @@ class OfflineKeyboardService : InputMethodService() {
                 hintText = Color.parseColor("#888888"),
                 popupBg = Color.parseColor("#353535"),
                 chipBg = Color.parseColor("#242424")
-            )
-            2 -> ThemeColors(
-                bg = Color.parseColor("#131C2B"),
-                keyBg = Color.parseColor("#223047"),
-                actionBg = Color.parseColor("#1B283C"),
-                enterBg = Color.parseColor("#2E7D32"),
-                text = Color.WHITE,
-                hintText = Color.parseColor("#9EB0C9"),
-                popupBg = Color.parseColor("#314666"),
-                chipBg = Color.parseColor("#1E2C42")
             )
             3 -> ThemeColors(
                 bg = Color.parseColor("#ECEFF1"),
@@ -348,6 +359,7 @@ class OfflineKeyboardService : InputMethodService() {
             else -> {
                 topBar.addView(createTopIcon("😀", theme.text, 1f) {
                     activeOverlayPanel = if (activeOverlayPanel == "emoji") null else "emoji"
+                    selectedEmojiTab = "recent"
                     renderActiveView()
                     refreshTopBar()
                 })
@@ -450,7 +462,7 @@ class OfflineKeyboardService : InputMethodService() {
         r3.addView(createGboardKey(shiftIcon, weight = 1.45f, isAction = true) {
             val now = System.currentTimeMillis()
             if (now - lastShiftTapTime < 350 && shiftState == 1) {
-                shiftState = 2 // Double tap -> Caps Lock
+                shiftState = 2
             } else {
                 shiftState = if (shiftState == 0) 1 else 0
             }
@@ -475,6 +487,7 @@ class OfflineKeyboardService : InputMethodService() {
         })
         r4.addView(createGboardKey(",", weight = 1.05f, hint = "☺", isAction = true, onLongPress = {
             activeOverlayPanel = "emoji"
+            selectedEmojiTab = "recent"
             renderActiveView()
             refreshTopBar()
         }) {
@@ -522,6 +535,7 @@ class OfflineKeyboardService : InputMethodService() {
         })
         bottomRow.addView(createGboardKey(",", weight = 1.0f, hint = "☺", isAction = true, onLongPress = {
             activeOverlayPanel = "emoji"
+            selectedEmojiTab = "recent"
             renderActiveView()
             refreshTopBar()
         }) {
@@ -648,6 +662,9 @@ class OfflineKeyboardService : InputMethodService() {
             columnCount = 2
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
+        val themeNames = listOf("Auto", "Dark", "AMOLED", "Light")
+        val currentThemeName = themeNames.getOrElse(dictManager.getThemeIndex()) { "Auto" }
+
         val items = listOf(
             "↩  Undo" to {
                 performUndo()
@@ -655,7 +672,7 @@ class OfflineKeyboardService : InputMethodService() {
                 renderActiveView()
                 refreshTopBar()
             },
-            "⤢  Resize & Text" to {
+            "⤢  Resize & Popup" to {
                 activeOverlayPanel = "resize"
                 renderActiveView()
                 refreshTopBar()
@@ -665,7 +682,7 @@ class OfflineKeyboardService : InputMethodService() {
                 renderActiveView()
                 refreshTopBar()
             },
-            "🎨  Theme" to {
+            "🎨  Theme ($currentThemeName)" to {
                 val next = (dictManager.getThemeIndex() + 1) % 4
                 dictManager.setThemeIndex(next)
                 applyThemeAndHeight()
@@ -679,6 +696,7 @@ class OfflineKeyboardService : InputMethodService() {
             },
             "😀  Emoji" to {
                 activeOverlayPanel = "emoji"
+                selectedEmojiTab = "recent"
                 renderActiveView()
                 refreshTopBar()
             }
@@ -686,7 +704,7 @@ class OfflineKeyboardService : InputMethodService() {
         items.forEach { (label, action) ->
             val tv = TextView(this).apply {
                 text = label
-                textSize = 14.5f
+                textSize = 14f
                 gravity = Gravity.CENTER
                 setTextColor(theme.text)
                 background = makeKeyDrawable(theme.keyBg, 14f)
@@ -716,12 +734,12 @@ class OfflineKeyboardService : InputMethodService() {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(16.dp(), 8.dp(), 16.dp(), 8.dp())
+            setPadding(16.dp(), 6.dp(), 16.dp(), 8.dp())
         }
 
         val hLabel = TextView(this).apply {
             text = "Height: ${dictManager.getKeyboardHeightDp()} dp"
-            textSize = 13.5f
+            textSize = 13f
             setTextColor(theme.text)
         }
         val hSeek = SeekBar(this).apply {
@@ -742,9 +760,9 @@ class OfflineKeyboardService : InputMethodService() {
 
         val sLabel = TextView(this).apply {
             text = "Text Size: ${dictManager.getKeyTextSizeSp()} sp"
-            textSize = 13.5f
+            textSize = 13f
             setTextColor(theme.text)
-            setPadding(0, 8.dp(), 0, 0)
+            setPadding(0, 6.dp(), 0, 0)
         }
         val sSeek = SeekBar(this).apply {
             max = 12
@@ -764,9 +782,9 @@ class OfflineKeyboardService : InputMethodService() {
         val boldNames = listOf("Normal", "Medium", "Semi-Bold", "Bold", "Extra Bold")
         val bLabel = TextView(this).apply {
             text = "Boldness: ${boldNames.getOrElse(dictManager.getKeyTextBoldLevel()) { "Normal" }}"
-            textSize = 13.5f
+            textSize = 13f
             setTextColor(theme.text)
-            setPadding(0, 8.dp(), 0, 0)
+            setPadding(0, 6.dp(), 0, 0)
         }
         val bSeek = SeekBar(this).apply {
             max = 4
@@ -782,13 +800,33 @@ class OfflineKeyboardService : InputMethodService() {
             })
         }
 
+        val pLabel = TextView(this).apply {
+            text = "Popup Time: ${dictManager.getPopupDurationMs()} ms"
+            textSize = 13f
+            setTextColor(theme.text)
+            setPadding(0, 6.dp(), 0, 0)
+        }
+        val pSeek = SeekBar(this).apply {
+            max = 300
+            progress = dictManager.getPopupDurationMs()
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
+                    dictManager.setPopupDurationMs(p)
+                    pLabel.text = "Popup Time: $p ms"
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+
         val doneBtn = TextView(this).apply {
             text = "✓  Done"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = makeKeyDrawable(theme.enterBg, 14f)
-            layoutParams = LinearLayout.LayoutParams(120.dp(), 36.dp()).apply { topMargin = 10.dp() }
+            layoutParams = LinearLayout.LayoutParams(120.dp(), 34.dp()).apply { topMargin = 8.dp() }
             setOnClickListener {
                 vibrateKey()
                 activeOverlayPanel = null
@@ -803,6 +841,8 @@ class OfflineKeyboardService : InputMethodService() {
         wrapper.addView(sSeek)
         wrapper.addView(bLabel)
         wrapper.addView(bSeek)
+        wrapper.addView(pLabel)
+        wrapper.addView(pSeek)
         wrapper.addView(doneBtn)
         scroll.addView(wrapper)
         keysContainer.addView(scroll)
@@ -848,7 +888,7 @@ class OfflineKeyboardService : InputMethodService() {
         val theme = currentTheme()
         val wrapper = verticalContainer()
 
-        // Top Tabs: Clock (Recent) -> Custom Sections -> '+' Add Section
+        // Top Horizontal Bar: 🕒 (Recent) -> Saved Sections (1st, 2nd...) -> '+' Icon
         val tabScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 34.dp())
@@ -865,7 +905,8 @@ class OfflineKeyboardService : InputMethodService() {
             showEmojiPanel()
         })
         sections.forEach { sec ->
-            tabRow.addView(createEmojiTab(sec.title, selectedEmojiTab == sec.id, onLongPress = {
+            val tabIcon = sec.emojis.firstOrNull() ?: sec.title
+            tabRow.addView(createEmojiTab(tabIcon, selectedEmojiTab == sec.id, onLongPress = {
                 dictManager.deleteEmojiSection(sec.id)
                 if (selectedEmojiTab == sec.id) selectedEmojiTab = "recent"
                 Toast.makeText(this, "Deleted ${sec.title}", Toast.LENGTH_SHORT).show()
@@ -875,9 +916,8 @@ class OfflineKeyboardService : InputMethodService() {
                 showEmojiPanel()
             })
         }
-        tabRow.addView(createEmojiTab("+", false, onLongPress = null) {
-            val newSec = dictManager.createEmojiSection("S${sections.size + 1}")
-            selectedEmojiTab = newSec.id
+        tabRow.addView(createEmojiTab("+", selectedEmojiTab == "add_new", onLongPress = null) {
+            selectedEmojiTab = "add_new"
             showEmojiPanel()
         })
         tabScroll.addView(tabRow)
@@ -891,32 +931,24 @@ class OfflineKeyboardService : InputMethodService() {
             setPadding(4.dp(), 2.dp(), 4.dp(), 4.dp())
         }
 
-        if (selectedEmojiTab == "recent") {
-            val recent = dictManager.getRecentEmojis()
-            if (recent.isNotEmpty()) {
-                content.addView(emojiHeader("Recent (30)", theme))
-                content.addView(buildEmojiGrid(recent))
-            }
-            sections.forEach { sec ->
-                if (sec.emojis.isNotEmpty()) {
-                    content.addView(emojiHeader(sec.title, theme))
-                    content.addView(buildEmojiGrid(sec.emojis))
+        when (selectedEmojiTab) {
+            "add_new" -> {
+                val infoTv = TextView(this).apply {
+                    text = "New Emoji Section #${sections.size + 1}\nCopy emojis first, then tap below to save:"
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setTextColor(theme.text)
+                    setPadding(8.dp(), 14.dp(), 8.dp(), 10.dp())
                 }
-            }
-            content.addView(emojiHeader("All Emojis", theme))
-            content.addView(buildEmojiGrid(emojiList))
-        } else {
-            val activeSec = sections.firstOrNull { it.id == selectedEmojiTab }
-            if (activeSec != null) {
-                val pasteBtn = TextView(this).apply {
-                    text = "+ Paste Copied Emojis to ${activeSec.title} (Long-press tab to delete)"
-                    textSize = 12.5f
+                val saveBtn = TextView(this).apply {
+                    text = "📋  Paste & Save Section ${sections.size + 1}"
+                    textSize = 14f
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
-                    background = makeKeyDrawable(theme.enterBg, 10f)
-                    setPadding(8.dp(), 6.dp(), 8.dp(), 6.dp())
+                    background = makeKeyDrawable(theme.enterBg, 12f)
+                    setPadding(12.dp(), 12.dp(), 12.dp(), 12.dp())
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        setMargins(4.dp(), 4.dp(), 4.dp(), 6.dp())
+                        setMargins(12.dp(), 6.dp(), 12.dp(), 6.dp())
                     }
                     setOnClickListener {
                         vibrateKey()
@@ -924,15 +956,36 @@ class OfflineKeyboardService : InputMethodService() {
                         val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(this@OfflineKeyboardService)?.toString().orEmpty()
                         val extracted = splitGraphemes(clipText).filter { it.isNotBlank() }
                         if (extracted.isNotEmpty()) {
-                            dictManager.addEmojisToSection(activeSec.id, extracted)
+                            val sec = dictManager.createEmojiSection("Section ${sections.size + 1}", extracted)
+                            selectedEmojiTab = sec.id
                             showEmojiPanel()
                         } else {
-                            Toast.makeText(this@OfflineKeyboardService, "Copy emojis first, then tap here", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@OfflineKeyboardService, "Copy emojis first!", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
-                content.addView(pasteBtn)
-                if (activeSec.emojis.isNotEmpty()) {
+                content.addView(infoTv)
+                content.addView(saveBtn)
+            }
+            "recent" -> {
+                val recent = dictManager.getRecentEmojis()
+                if (recent.isNotEmpty()) {
+                    content.addView(emojiHeader("Recent (${recent.size}/30)", theme))
+                    content.addView(buildEmojiGrid(recent))
+                }
+                sections.forEach { sec ->
+                    if (sec.emojis.isNotEmpty()) {
+                        content.addView(emojiHeader(sec.title, theme))
+                        content.addView(buildEmojiGrid(sec.emojis))
+                    }
+                }
+                content.addView(emojiHeader("All Emojis", theme))
+                content.addView(buildEmojiGrid(emojiList))
+            }
+            else -> {
+                val activeSec = sections.firstOrNull { it.id == selectedEmojiTab }
+                if (activeSec != null) {
+                    content.addView(emojiHeader("${activeSec.title} (Long-press tab to delete)", theme))
                     content.addView(buildEmojiGrid(activeSec.emojis))
                 }
             }
@@ -958,7 +1011,7 @@ class OfflineKeyboardService : InputMethodService() {
         val theme = currentTheme()
         return TextView(this).apply {
             text = label
-            textSize = 13.5f
+            textSize = 14.5f
             gravity = Gravity.CENTER
             setTextColor(if (selected) Color.WHITE else theme.text)
             background = makeKeyDrawable(if (selected) theme.enterBg else theme.keyBg, 10f)
@@ -1127,7 +1180,7 @@ class OfflineKeyboardService : InputMethodService() {
         var lastMoveX = 0f
         var swiping = false
         var longPressed = false
-        val stepPx = 22.dp().toFloat()
+        val stepPx = 18.dp().toFloat()
 
         val longPressRunnable = Runnable {
             if (!swiping) {
@@ -1159,11 +1212,7 @@ class OfflineKeyboardService : InputMethodService() {
                         val delta = event.rawX - lastMoveX
                         if (abs(delta) >= stepPx) {
                             val steps = (delta / stepPx).toInt()
-                            val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                            repeat(abs(steps)) {
-                                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-                                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-                            }
+                            moveCursorBy(steps)
                             lastMoveX += steps * stepPx
                         }
                     }
@@ -1181,6 +1230,24 @@ class OfflineKeyboardService : InputMethodService() {
             }
         }
         return cell
+    }
+
+    // Gboard-style smooth cursor slide using setSelection() (cursor '|' never disappears)
+    private fun moveCursorBy(delta: Int) {
+        val ic = currentInputConnection ?: return
+        try {
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+            if (extracted != null && extracted.text != null) {
+                val len = extracted.text.length
+                val currentPos = extracted.selectionEnd.coerceIn(0, len)
+                val newPos = (currentPos + delta).coerceIn(0, len)
+                if (newPos != currentPos) {
+                    ic.setSelection(newPos, newPos)
+                    currentWord.clear()
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1204,7 +1271,7 @@ class OfflineKeyboardService : InputMethodService() {
         val repeatRunnable = object : Runnable {
             override fun run() {
                 handleBackspace()
-                mainHandler.postDelayed(this, 75)
+                mainHandler.postDelayed(this, 70)
             }
         }
 
@@ -1213,7 +1280,7 @@ class OfflineKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_DOWN -> {
                     vibrateKey()
                     handleBackspace()
-                    mainHandler.postDelayed(repeatRunnable, 380)
+                    mainHandler.postDelayed(repeatRunnable, 360)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -1299,11 +1366,18 @@ class OfflineKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_DOWN -> {
                     vibrateKey()
                     if (showPopup && dictManager.isPopupEnabled()) {
+                        mainHandler.removeCallbacks(dismissPopupRunnable)
                         showKeyPopup(v, label)
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    dismissKeyPopup()
+                    val delay = dictManager.getPopupDurationMs().toLong()
+                    if (delay <= 0L) {
+                        dismissKeyPopup()
+                    } else {
+                        mainHandler.removeCallbacks(dismissPopupRunnable)
+                        mainHandler.postDelayed(dismissPopupRunnable, delay)
+                    }
                 }
             }
             false
