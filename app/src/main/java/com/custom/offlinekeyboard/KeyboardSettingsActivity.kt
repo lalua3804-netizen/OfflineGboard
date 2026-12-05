@@ -76,7 +76,7 @@ class KeyboardSettingsActivity : AppCompatActivity() {
 
         // Preferences
         root.addView(sectionHeader("Preferences"))
-        root.addView(styledSwitch("Key Press Popup (Gboard style)", dictManager.isPopupEnabled()) {
+        root.addView(styledSwitch("Key Press Popup (Fast)", dictManager.isPopupEnabled()) {
             dictManager.setPopupEnabled(it)
         })
         root.addView(styledSwitch("Haptic Feedback (Vibration)", dictManager.isVibrateEnabled()) {
@@ -107,20 +107,20 @@ class KeyboardSettingsActivity : AppCompatActivity() {
         })
 
         // Keyboard Height
-        root.addView(sectionHeader("Keyboard Height"))
+        root.addView(sectionHeader("Size & Text Style"))
         val heightLabel = TextView(this).apply {
-            text = "Height: ${dictManager.getKeyboardHeightDp()} dp"
+            text = "Keyboard Height: ${dictManager.getKeyboardHeightDp()} dp"
             setTextColor(Color.parseColor("#D5DDD9"))
             textSize = 15f
         }
         val heightSeek = SeekBar(this).apply {
             max = 140
-            progress = dictManager.getKeyboardHeightDp() - 180
+            progress = dictManager.getKeyboardHeightDp() - 170
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val dp = 180 + progress
+                    val dp = 170 + progress
                     dictManager.setKeyboardHeightDp(dp)
-                    heightLabel.text = "Height: $dp dp"
+                    heightLabel.text = "Keyboard Height: $dp dp"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -128,6 +128,52 @@ class KeyboardSettingsActivity : AppCompatActivity() {
         }
         root.addView(heightLabel)
         root.addView(heightSeek)
+
+        // Key Text Size
+        val textSizeLabel = TextView(this).apply {
+            text = "Key Text Size: ${dictManager.getKeyTextSizeSp()} sp"
+            setTextColor(Color.parseColor("#D5DDD9"))
+            textSize = 15f
+            setPadding(0, 18, 0, 0)
+        }
+        val textSizeSeek = SeekBar(this).apply {
+            max = 12 // 14sp to 26sp
+            progress = dictManager.getKeyTextSizeSp() - 14
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val sp = 14 + progress
+                    dictManager.setKeyTextSizeSp(sp)
+                    textSizeLabel.text = "Key Text Size: $sp sp"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        root.addView(textSizeLabel)
+        root.addView(textSizeSeek)
+
+        // Key Text Boldness
+        val boldNames = listOf("Normal (400)", "Medium (500)", "Semi-Bold (600)", "Bold (700)", "Extra Bold (800)")
+        val boldLabel = TextView(this).apply {
+            text = "Key Text Boldness: ${boldNames.getOrElse(dictManager.getKeyTextBoldLevel()) { boldNames[0] }}"
+            setTextColor(Color.parseColor("#D5DDD9"))
+            textSize = 15f
+            setPadding(0, 18, 0, 0)
+        }
+        val boldSeek = SeekBar(this).apply {
+            max = 4
+            progress = dictManager.getKeyTextBoldLevel()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    dictManager.setKeyTextBoldLevel(progress)
+                    boldLabel.text = "Key Text Boldness: ${boldNames[progress]}"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        root.addView(boldLabel)
+        root.addView(boldSeek)
 
         // Offline Dictionary & Shortcuts
         root.addView(sectionHeader("Offline Dictionary & Custom Shortcuts"))
